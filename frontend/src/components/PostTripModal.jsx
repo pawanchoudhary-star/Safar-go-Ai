@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   X,
   MapPin,
@@ -12,14 +13,17 @@ import {
   ArrowRight,
 } from 'lucide-react';
 
+const getLocalTodayStr = () => new Date().toLocaleDateString('en-CA');
+
 const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
+  const todayStr = getLocalTodayStr();
   const [truckId, setTruckId] = useState('');
   const [fromCity, setFromCity] = useState('');
   const [toCity, setToCity] = useState('');
   const [intermediateStops, setIntermediateStops] = useState([]);
   const [stopInput, setStopInput] = useState('');
 
-  const [departureDate, setDepartureDate] = useState('');
+  const [departureDate, setDepartureDate] = useState(todayStr);
   const [returnTripAvailable, setReturnTripAvailable] = useState(false);
   const [returnDate, setReturnDate] = useState('');
   const [returnCapacity, setReturnCapacity] = useState(12);
@@ -31,10 +35,13 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useLockBodyScroll(isOpen);
+
   useEffect(() => {
     if (isOpen) {
       fetchUserTrucks();
       setError('');
+      setDepartureDate((prev) => (prev && prev >= getLocalTodayStr() ? prev : getLocalTodayStr()));
     }
   }, [isOpen]);
 
@@ -74,26 +81,32 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
       return;
     }
 
+    const currentToday = getLocalTodayStr();
+    if (departureDate < currentToday) {
+      setError(`Departure date cannot be in the past. Please pick ${currentToday} or a future date.`);
+      return;
+    }
+
     setSubmitting(true);
     setError('');
 
     try {
       const geocodeCity = async (cityName) => {
-        try {
-          const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-            cityName.trim()
-          )}&countrycodes=in&format=json&limit=1`;
-          const res = await fetch(geoUrl, {
-            headers: { 'User-Agent': 'SafarGo-App/2.4' },
-          });
-          const data = await res.json();
-          if (data && data.length > 0) {
-            return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-          }
-        } catch (err) {
-          console.warn('Geocoding fallback:', err);
+        const cleanCityName = cityName.trim();
+        const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+          cleanCityName
+        )}&countrycodes=in&format=json&limit=1`;
+        const res = await fetch(geoUrl, {
+          headers: { 'User-Agent': 'SafarGo-App/2.4' },
+        });
+        if (!res.ok) {
+          throw new Error(`Unable to geocode "${cleanCityName}". Please try again.`);
         }
-        return { lat: 26.9124, lng: 75.7873 };
+        const data = await res.json();
+        if (!data || data.length === 0) {
+          throw new Error(`Could not find location for "${cleanCityName}". Please enter a valid Indian city.`);
+        }
+        return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
       };
 
       const fromLocation = await geocodeCity(fromCity);
@@ -128,7 +141,7 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
         onTripCreated(res.data.trip);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to post outbound dispatch.');
+      setError(err.response?.data?.message || err.message || 'Failed to post outbound dispatch.');
     } finally {
       setSubmitting(false);
     }
@@ -247,8 +260,12 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
               <input
                 type="date"
                 required
+                min={todayStr}
                 value={departureDate}
-                onChange={(e) => setDepartureDate(e.target.value)}
+                onChange={(e) => {
+                  setDepartureDate(e.target.value);
+                  if (error) setError('');
+                }}
                 className="sg-input pl-10"
               />
             </div>
@@ -340,6 +357,7 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
                   </label>
                   <input
                     type="date"
+                    min={departureDate || todayStr}
                     value={returnDate}
                     onChange={(e) => setReturnDate(e.target.value)}
                     className="sg-input"

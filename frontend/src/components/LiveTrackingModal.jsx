@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   X,
   Radio,
@@ -63,6 +64,8 @@ const LiveTrackingModal = ({ tripId, isOpen, onClose }) => {
   const prevPosRef = useRef(null);
   const animFrameRef = useRef(null);
 
+  useLockBodyScroll(isOpen);
+
   useEffect(() => {
     if (isOpen && tripId) {
       fetchLocationDetails();
@@ -87,8 +90,8 @@ const LiveTrackingModal = ({ tripId, isOpen, onClose }) => {
         const data = res.data;
         setLocationData(data);
 
-        const targetLat = data.currentLocation?.lat || data.fromLocation?.lat || 26.9124;
-        const targetLng = data.currentLocation?.lng || data.fromLocation?.lng || 75.7873;
+        const targetLat = data.currentLocation?.lat || data.fromLocation?.lat || 22.5;
+        const targetLng = data.currentLocation?.lng || data.fromLocation?.lng || 79.0;
         const targetPos = [targetLat, targetLng];
 
         if (data.toLocation?.lat && data.toLocation?.lng) {

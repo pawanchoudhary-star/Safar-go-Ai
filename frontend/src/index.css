@@ -10,6 +10,10 @@
   h1, h2, h3, h4, h5, h6 {
     @apply font-sans tracking-tight text-white normal-case;
   }
+
+  input[type="date"] {
+    color-scheme: dark;
+  }
 }
 
 /* Sleek Dark Obsidian Scrollbar */
@@ -31,73 +35,75 @@
   background: #334155;
 }
 
-/* SafarGo Obsidian Glass UI Helpers */
-.sg-card {
-  @apply bg-[#101624]/85 backdrop-blur-xl border border-white/[0.08] rounded-2xl shadow-obsidian transition-all duration-300;
-}
+/* Placed in @layer components so Tailwind utility overrides (like pl-10, pr-10) always take precedence */
+@layer components {
+  .sg-card {
+    @apply bg-[#101624]/85 backdrop-blur-xl border border-white/[0.08] rounded-2xl shadow-obsidian transition-all duration-300;
+  }
 
-.sg-card:hover {
-  @apply border-amber-500/25 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)];
-}
+  .sg-card:hover {
+    @apply border-amber-500/25 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)];
+  }
 
-.sg-card-inset {
-  @apply bg-[#0B101B]/90 backdrop-blur-md border border-white/[0.06] rounded-xl transition-colors duration-200;
-}
+  .sg-card-inset {
+    @apply bg-[#0B101B]/90 backdrop-blur-md border border-white/[0.06] rounded-xl transition-colors duration-200;
+  }
 
-/* Frosted Glass Main Heading Banner with Hover Effect */
-.sg-glass-heading {
-  @apply relative overflow-hidden rounded-2xl bg-gradient-to-br from-white/[0.06] via-white/[0.03] to-transparent backdrop-blur-xl border border-white/[0.1] shadow-[0_10px_32px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-300;
-}
+  /* Frosted Glass Main Heading Banner with Hover Effect */
+  .sg-glass-heading {
+    @apply relative overflow-hidden rounded-2xl bg-gradient-to-br from-white/[0.06] via-white/[0.03] to-transparent backdrop-blur-xl border border-white/[0.1] shadow-[0_10px_32px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-300;
+  }
 
-.sg-glass-heading::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(115deg, transparent 20%, rgba(245, 158, 11, 0.08) 50%, rgba(16, 185, 129, 0.08) 70%, transparent 90%);
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  pointer-events: none;
-}
+  .sg-glass-heading::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 20%, rgba(245, 158, 11, 0.08) 50%, rgba(16, 185, 129, 0.08) 70%, transparent 90%);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    pointer-events: none;
+  }
 
-.sg-glass-heading:hover {
-  @apply border-amber-500/40 -translate-y-0.5 shadow-[0_18px_40px_-10px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.2)];
-}
+  .sg-glass-heading:hover {
+    @apply border-amber-500/40 -translate-y-0.5 shadow-[0_18px_40px_-10px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.2)];
+  }
 
-.sg-glass-heading:hover::before {
-  opacity: 1;
-}
+  .sg-glass-heading:hover::before {
+    opacity: 1;
+  }
 
-.sg-glass-title {
-  @apply bg-gradient-to-r from-white via-slate-100 to-amber-200 bg-clip-text text-transparent transition-all duration-300;
-}
+  .sg-glass-title {
+    @apply bg-gradient-to-r from-white via-slate-100 to-amber-200 bg-clip-text text-transparent transition-all duration-300;
+  }
 
-.sg-glass-heading:hover .sg-glass-title {
-  @apply from-amber-300 via-white to-emerald-300;
-}
+  .sg-glass-heading:hover .sg-glass-title {
+    @apply from-amber-300 via-white to-emerald-300;
+  }
 
-/* Glass Section Sub-Heading Pill/Bar */
-.sg-glass-subhead {
-  @apply rounded-xl px-3.5 py-2.5 bg-white/[0.03] backdrop-blur-md border border-white/[0.08] transition-all duration-300;
-}
+  /* Glass Section Sub-Heading Pill/Bar */
+  .sg-glass-subhead {
+    @apply rounded-xl px-3.5 py-2.5 bg-white/[0.03] backdrop-blur-md border border-white/[0.08] transition-all duration-300;
+  }
 
-.sg-glass-subhead:hover {
-  @apply bg-white/[0.06] border-amber-500/35 shadow-[0_6px_20px_-6px_rgba(245,158,11,0.2)];
-}
+  .sg-glass-subhead:hover {
+    @apply bg-white/[0.06] border-amber-500/35 shadow-[0_6px_20px_-6px_rgba(245,158,11,0.2)];
+  }
 
-.sg-btn-amber {
-  @apply bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-[#080C14] font-bold rounded-xl text-xs px-4 py-2.5 transition-all shadow-amber-glow focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:opacity-50;
-}
+  .sg-btn-amber {
+    @apply bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-[#080C14] font-bold rounded-xl text-xs px-4 py-2.5 transition-all shadow-amber-glow focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:opacity-50;
+  }
 
-.sg-btn-emerald {
-  @apply bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-[#080C14] font-bold rounded-xl text-xs px-4 py-2.5 transition-all shadow-emerald-glow focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-50;
-}
+  .sg-btn-emerald {
+    @apply bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-[#080C14] font-bold rounded-xl text-xs px-4 py-2.5 transition-all shadow-emerald-glow focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-50;
+  }
 
-.sg-btn-ghost {
-  @apply bg-[#141B2D]/90 hover:bg-[#1B243B] border border-white/[0.1] hover:border-amber-500/30 text-slate-200 font-semibold rounded-xl text-xs px-4 py-2.5 transition-all focus:outline-none disabled:opacity-50;
-}
+  .sg-btn-ghost {
+    @apply bg-[#141B2D]/90 hover:bg-[#1B243B] border border-white/[0.1] hover:border-amber-500/30 text-slate-200 font-semibold rounded-xl text-xs px-4 py-2.5 transition-all focus:outline-none disabled:opacity-50;
+  }
 
-.sg-input {
-  @apply w-full bg-[#0B101B] border border-[#1E273B] rounded-xl text-slate-100 placeholder-slate-500 text-xs px-3.5 py-2.5 focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15 focus:outline-none transition-all;
+  .sg-input {
+    @apply w-full bg-[#0B101B] border border-[#1E273B] rounded-xl text-slate-100 placeholder-slate-500 text-xs px-3.5 py-2.5 focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15 focus:outline-none transition-all;
+  }
 }
 
 /* Dark Leaflet overrides */

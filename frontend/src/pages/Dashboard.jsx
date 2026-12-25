@@ -118,7 +118,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [userTrips, setUserTrips] = useState([]);
   const [matches, setMatches] = useState([]);
-  const [availableLoadsCount, setAvailableLoadsCount] = useState(7);
+  const [availableLoadsCount, setAvailableLoadsCount] = useState(0);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [trackingTripId, setTrackingTripId] = useState(null);
   const [chartRange, setChartRange] = useState('6m');
@@ -144,8 +144,8 @@ const Dashboard = () => {
       if (matchesRes.data.success) {
         setMatches(matchesRes.data.matches || []);
       }
-      if (loadsRes.data?.success && loadsRes.data.count > 0) {
-        setAvailableLoadsCount(loadsRes.data.count);
+      if (loadsRes.data?.success) {
+        setAvailableLoadsCount(loadsRes.data.count || 0);
       }
     } catch (err) {
       console.error('Fetch dashboard error:', err);

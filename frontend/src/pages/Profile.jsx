@@ -83,21 +83,25 @@ const Profile = () => {
     setErrorMessage('');
 
     try {
-      let location = { lat: 26.9124, lng: 75.7873 };
-      try {
-        const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-          city
-        )}&countrycodes=in&format=json&limit=1`;
-        const res = await fetch(geoUrl, {
-          headers: { 'User-Agent': 'SafarGo-App/2.4' },
-        });
-        const data = await res.json();
-        if (data && data.length > 0) {
-          location = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-        }
-      } catch (geoErr) {
-        console.warn('Geocoding fallback:', geoErr);
+      let location = null;
+      const geoUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        city.trim()
+      )}&countrycodes=in&format=json&limit=1`;
+      const geoRes = await fetch(geoUrl, {
+        headers: { 'User-Agent': 'SafarGo-App/2.4' },
+      });
+      if (!geoRes.ok) {
+        setErrorMessage(`Unable to geocode city "${city.trim()}". Please try again.`);
+        setSubmittingCompany(false);
+        return;
       }
+      const geoData = await geoRes.json();
+      if (!geoData || geoData.length === 0) {
+        setErrorMessage(`Could not find coordinates for "${city.trim()}". Please enter a valid Indian city.`);
+        setSubmittingCompany(false);
+        return;
+      }
+      location = { lat: parseFloat(geoData[0].lat), lng: parseFloat(geoData[0].lon) };
 
       const payload = { companyName, gstNumber, address, city, location };
       const res = await axios.post('/api/company', payload);

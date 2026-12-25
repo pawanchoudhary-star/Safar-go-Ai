@@ -3,146 +3,69 @@ import axios from 'axios';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import PostTripModal from '../components/PostTripModal';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   Search,
-  MapPin,
   ArrowRight,
   CheckCircle2,
   X,
-  ShieldCheck,
   Sparkles,
   Truck,
   Calculator,
   Send,
   Star,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-
-const CURATED_LOADS = [
-  {
-    id: 'curated-1',
-    shipperName: 'Rajasthan Heavy Haulage',
-    fromCity: 'Delhi',
-    toCity: 'Jaipur',
-    cargoType: 'Industrial Machinery & Steel Coils',
-    weightTons: 12.5,
-    freightRate: '₹18,500',
-    numericRate: 18500,
-    pickupDate: 'Tomorrow',
-    truckType: 'Open Body',
-    matchScore: 94,
-    rating: 4.9,
-    distanceKm: 281,
-  },
-  {
-    id: 'curated-2',
-    shipperName: 'Gujarat Logistics Hub',
-    fromCity: 'Mumbai',
-    toCity: 'Surat',
-    cargoType: 'Textiles & Polymer Granules',
-    weightTons: 16,
-    freightRate: '₹24,000',
-    numericRate: 24000,
-    pickupDate: 'Aug 22, 2026',
-    truckType: 'Closed Container',
-    matchScore: 89,
-    rating: 4.8,
-    distanceKm: 289,
-  },
-  {
-    id: 'curated-3',
-    shipperName: 'Western Express Freight',
-    fromCity: 'Jaipur',
-    toCity: 'Ahmedabad',
-    cargoType: 'Ceramic Tiles & Construction Goods',
-    weightTons: 18.5,
-    freightRate: '₹32,500',
-    numericRate: 32500,
-    pickupDate: 'Aug 24, 2026',
-    truckType: 'Trailer',
-    matchScore: 82,
-    rating: 4.7,
-    distanceKm: 658,
-  },
-  {
-    id: 'curated-4',
-    shipperName: 'Punjab Cargo Line',
-    fromCity: 'Delhi',
-    toCity: 'Ludhiana',
-    cargoType: 'Auto Components & Hardware',
-    weightTons: 14,
-    freightRate: '₹16,000',
-    numericRate: 16000,
-    pickupDate: 'Aug 25, 2026',
-    truckType: 'Flatbed',
-    matchScore: 78,
-    rating: 4.6,
-    distanceKm: 312,
-  },
-  {
-    id: 'curated-5',
-    shipperName: 'Deccan Cold Chain Logistics',
-    fromCity: 'Hyderabad',
-    toCity: 'Bengaluru',
-    cargoType: 'Pharmaceutical & Cold-Chain Cargo',
-    weightTons: 10,
-    freightRate: '₹34,000',
-    numericRate: 34000,
-    pickupDate: 'Aug 26, 2026',
-    truckType: 'Refrigerated',
-    matchScore: 91,
-    rating: 5.0,
-    distanceKm: 569,
-  },
-  {
-    id: 'curated-6',
-    shipperName: 'Sahyadri Agro Movers',
-    fromCity: 'Pune',
-    toCity: 'Mumbai',
-    cargoType: 'Packaged FMCG & Beverages',
-    weightTons: 15,
-    freightRate: '₹15,200',
-    numericRate: 15200,
-    pickupDate: 'Tomorrow',
-    truckType: 'Closed Container',
-    matchScore: 95,
-    rating: 4.9,
-    distanceKm: 149,
-  },
-];
 
 const FindLoadsPlaceholder = () => {
   const [originFilter, setOriginFilter] = useState('');
   const [destFilter, setDestFilter] = useState('');
   const [truckTypeFilter, setTruckTypeFilter] = useState('All');
-  const [loads, setLoads] = useState(CURATED_LOADS);
+  const [loads, setLoads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [selectedLoad, setSelectedLoad] = useState(null);
   const [bidAmount, setBidAmount] = useState('');
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [bookedIds, setBookedIds] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
-  useEffect(() => {
-    const fetchLoads = async () => {
-      try {
-        const res = await axios.get('/api/trips/available-loads');
-        if (res.data.success && res.data.loads?.length > 0) {
-          const live = res.data.loads.map((l) => ({
-            ...l,
-            pickupDate: l.pickupDate
-              ? new Date(l.pickupDate).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })
-              : 'Flexible',
-            distanceKm: 320,
-          }));
-          setLoads([...CURATED_LOADS, ...live]);
-        }
-      } catch (err) {
-        // Fallback smoothly to curated loads
+  useLockBodyScroll(!!selectedLoad);
+
+  const fetchLoads = async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const res = await axios.get('/api/trips/available-loads');
+      if (res.data.success) {
+        const live = (res.data.loads || []).map((l) => ({
+          ...l,
+          pickupDate: l.pickupDate
+            ? new Date(l.pickupDate).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : 'Flexible',
+          distanceKm: l.distanceKm || 300,
+        }));
+        setLoads(live);
+        setBookedIds(live.filter((l) => l.alreadyBooked).map((l) => l.id));
+      } else {
+        setLoads([]);
       }
-    };
+    } catch (err) {
+      setLoads([]);
+      setFetchError(err.response?.data?.message || 'Failed to load available return loads.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchLoads();
   }, []);
 
@@ -154,16 +77,31 @@ const FindLoadsPlaceholder = () => {
   const openLoadModal = (load) => {
     setSelectedLoad(load);
     setBidAmount(String(load.numericRate || 18500));
+    setBookingError('');
   };
 
-  const handleBookLoad = (e) => {
+  const handleBookLoad = async (e) => {
     e.preventDefault();
-    if (!selectedLoad) return;
-    setBookedIds((prev) => [...prev, selectedLoad.id]);
-    showToast(
-      `Booking request & quote ₹${Number(bidAmount).toLocaleString('en-IN')} sent to ${selectedLoad.shipperName} for ${selectedLoad.fromCity} → ${selectedLoad.toCity}!`
-    );
-    setSelectedLoad(null);
+    if (!selectedLoad || submittingBooking) return;
+
+    setSubmittingBooking(true);
+    setBookingError('');
+    try {
+      const res = await axios.post(`/api/trips/${selectedLoad.id}/book-load`, {
+        offeredRate: Number(bidAmount),
+      });
+      if (res.data.success) {
+        setBookedIds((prev) => [...prev, selectedLoad.id]);
+        showToast(
+          `Booking request & quote ₹${Number(bidAmount).toLocaleString('en-IN')} saved and sent to ${selectedLoad.shipperName}!`
+        );
+        setSelectedLoad(null);
+      }
+    } catch (err) {
+      setBookingError(err.response?.data?.message || 'Failed to submit booking request.');
+    } finally {
+      setSubmittingBooking(false);
+    }
   };
 
   const filteredLoads = loads.filter((load) => {
@@ -221,6 +159,13 @@ const FindLoadsPlaceholder = () => {
             </div>
           )}
 
+          {fetchError && (
+            <div className="p-3.5 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-center gap-2.5 text-red-400 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{fetchError}</span>
+            </div>
+          )}
+
           {/* 3-Column Filter Bar Card */}
           <div className="sg-card p-4 sm:p-5">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -270,24 +215,46 @@ const FindLoadsPlaceholder = () => {
             </div>
           </div>
 
-          {/* 2-Column Load Card Grid */}
-          {filteredLoads.length === 0 ? (
+          {/* 2-Column Load Card Grid / Loading / Empty State */}
+          {loading ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="sg-card p-6 animate-pulse space-y-4">
+                  <div className="h-5 bg-[#1E273B] rounded w-1/3"></div>
+                  <div className="h-24 bg-[#141B2D] rounded-xl"></div>
+                </div>
+              ))}
+            </div>
+          ) : filteredLoads.length === 0 ? (
             <div className="sg-card p-12 text-center space-y-3">
               <Search className="w-8 h-8 text-slate-600 mx-auto" />
-              <h3 className="text-base font-bold text-white">No matching return loads found</h3>
-              <p className="text-xs text-slate-400">
-                Try clearing city filters or post your truck route to receive automated AI matches.
+              <h3 className="text-base font-bold text-white">
+                {loads.length === 0 ? 'No return loads available in database yet' : 'No matching return loads found'}
+              </h3>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                {loads.length === 0
+                  ? 'Active dispatches with return capacity posted by other fleet owners or shippers will appear here.'
+                  : 'Try clearing city filters or post your truck route to receive automated AI matches.'}
               </p>
-              <button
-                onClick={() => {
-                  setOriginFilter('');
-                  setDestFilter('');
-                  setTruckTypeFilter('All');
-                }}
-                className="sg-btn-ghost"
-              >
-                Reset Filters
-              </button>
+              {loads.length > 0 ? (
+                <button
+                  onClick={() => {
+                    setOriginFilter('');
+                    setDestFilter('');
+                    setTruckTypeFilter('All');
+                  }}
+                  className="sg-btn-ghost"
+                >
+                  Reset Filters
+                </button>
+              ) : (
+                <button
+                  onClick={() => setIsPostModalOpen(true)}
+                  className="sg-btn-amber"
+                >
+                  + Post Return Truck
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -308,7 +275,7 @@ const FindLoadsPlaceholder = () => {
                       </div>
 
                       <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold tracking-wide">
-                        {load.matchScore}% MATCH
+                        {load.matchScore > 0 ? `${load.matchScore}% MATCH` : 'CORRIDOR LOAD'}
                       </span>
                     </div>
 
@@ -357,10 +324,12 @@ const FindLoadsPlaceholder = () => {
                         <span>
                           Shipper: <strong className="text-slate-200">{load.shipperName}</strong>
                         </span>
-                        <span className="inline-flex items-center gap-0.5 text-amber-400 font-semibold">
-                          <Star className="w-3 h-3 fill-amber-400" />
-                          {load.rating}
-                        </span>
+                        {load.rating > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-amber-400 font-semibold">
+                            <Star className="w-3 h-3 fill-amber-400" />
+                            {load.rating}
+                          </span>
+                        )}
                       </div>
 
                       {isBooked ? (
@@ -412,6 +381,13 @@ const FindLoadsPlaceholder = () => {
             </div>
 
             <form onSubmit={handleBookLoad} className="p-6 space-y-4">
+              {bookingError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-400 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{bookingError}</span>
+                </div>
+              )}
+
               <div className="sg-card-inset p-4 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Commodity</span>
@@ -475,9 +451,17 @@ const FindLoadsPlaceholder = () => {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="sg-btn-amber flex items-center gap-1.5">
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Confirm & Send Quote</span>
+                <button
+                  type="submit"
+                  disabled={submittingBooking}
+                  className="sg-btn-amber flex items-center gap-1.5"
+                >
+                  {submittingBooking ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>{submittingBooking ? 'Sending...' : 'Confirm & Send Quote'}</span>
                 </button>
               </div>
             </form>
@@ -490,6 +474,7 @@ const FindLoadsPlaceholder = () => {
         onClose={() => setIsPostModalOpen(false)}
         onTripCreated={() => {
           setIsPostModalOpen(false);
+          fetchLoads();
           showToast('Return truck dispatch posted! AI matching engine scanning loads...');
         }}
       />

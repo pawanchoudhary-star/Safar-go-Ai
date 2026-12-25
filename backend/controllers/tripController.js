@@ -1,6 +1,9 @@
 const Trip = require('../models/Trip');
 const Truck = require('../models/Truck');
-const { findMatches } = require('../services/matchingService');
+const Company = require('../models/Company');
+const LoadBooking = require('../models/LoadBooking');
+const Notification = require('../models/Notification');
+const { findMatches, scoreTripPair } = require('../services/matchingService');
 
 // @desc    Create a new trip
 // @route   POST /api/trips
@@ -35,17 +38,17 @@ const createTrip = async (req, res) => {
       return res.status(404).json({ message: 'Selected truck not found in your registered fleet' });
     }
 
-    // Departure Date validation
+    // Departure Date validation (compare YYYY-MM-DD in server local date to avoid UTC/IST midnight mismatch)
     const depDate = new Date(departureDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
     if (isNaN(depDate.getTime())) {
       return res.status(400).json({ message: 'Invalid departure date provided' });
     }
 
-    if (depDate < today) {
-      return res.status(400).json({ message: 'Departure date cannot be in the past' });
+    const depDateStr = String(departureDate).slice(0, 10);
+    const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(depDateStr) && depDateStr < todayStr) {
+      return res.status(400).json({ message: `Departure date cannot be in the past (today is ${todayStr})` });
     }
 
     // Return trip validation if enabled
@@ -199,6 +202,10 @@ const updateTripLocation = async (req, res) => {
       return res.status(404).json({ message: 'Trip not found' });
     }
 
+    if (String(trip.userId) !== String(req.user._id)) {
+      return res.status(403).json({ message: 'Unauthorized: only the trip owner can update live location' });
+    }
+
     trip.currentLocation = {
       lat,
       lng,
@@ -274,27 +281,73 @@ const completeTrip = async (req, res) => {
   }
 };
 
+// Helper to compute Haversine distance in km
+const calcDistanceKm = (loc1, loc2) => {
+  if (!loc1?.lat || !loc1?.lng || !loc2?.lat || !loc2?.lng) return 300;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(loc2.lat - loc1.lat);
+  const dLng = toRad(loc2.lng - loc1.lng);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(loc1.lat)) * Math.cos(toRad(loc2.lat)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.max(50, Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
+};
+
 // @desc    Get available marketplace return loads across corridors
 // @route   GET /api/trips/available-loads
 // @access  Private
-const Company = require('../models/Company');
 const getAvailableLoads = async (req, res) => {
   try {
-    const activeTrips = await Trip.find({
-      userId: { $ne: req.user._id },
-      status: 'active',
-      returnTripAvailable: true,
-    })
-      .populate('truckId', 'truckNumber truckType capacity')
-      .populate('userId', 'name averageRating totalRatings')
-      .sort({ departureDate: 1 })
-      .limit(20);
+    const [activeTrips, myActiveTrips, myBookings] = await Promise.all([
+      Trip.find({
+        userId: { $ne: req.user._id },
+        status: 'active',
+        returnTripAvailable: true,
+      })
+        .populate('truckId', 'truckNumber truckType capacity')
+        .populate('userId', 'name averageRating totalRatings')
+        .sort({ departureDate: 1 })
+        .limit(30),
+      Trip.find({
+        userId: req.user._id,
+        status: 'active',
+      }).populate('truckId'),
+      LoadBooking.find({
+        requesterId: req.user._id,
+      }).select('tripId status'),
+    ]);
+
+    const bookedTripIds = new Set(myBookings.map((b) => String(b.tripId)));
 
     const loads = await Promise.all(
       activeTrips.map(async (t) => {
         const company = await Company.findOne({ userId: t.userId?._id }).select('companyName city');
         const weightTons = t.returnCapacity || t.truckId?.capacity || 12;
         const estRate = Math.round(weightTons * 1450 + 2500);
+        const distanceKm = calcDistanceKm(t.toLocation, t.fromLocation);
+
+        // Compute real matchScore using matchingService.scoreTripPair
+        const returnLegCandidate = {
+          _id: t._id,
+          fromCity: t.toCity,
+          toCity: t.fromCity,
+          departureDate: t.returnDate || t.departureDate,
+          returnDate: t.returnDate,
+          returnCapacity: t.returnCapacity,
+          intermediateStops: t.intermediateStops || [],
+          truckId: t.truckId,
+          createdAt: t.createdAt,
+        };
+
+        let bestMatchScore = 0;
+        for (const myTrip of myActiveTrips) {
+          const scored = scoreTripPair(myTrip, returnLegCandidate);
+          if (scored && scored.matchScore > bestMatchScore) {
+            bestMatchScore = scored.matchScore;
+          }
+        }
+
         return {
           id: t._id,
           shipperName: company?.companyName || t.userId?.name || 'Verified Transport Partner',
@@ -307,9 +360,11 @@ const getAvailableLoads = async (req, res) => {
           pickupDate: t.returnDate || t.departureDate,
           truckType: t.truckId?.truckType || 'Open Body',
           truckNumber: t.truckId?.truckNumber || '',
-          matchScore: 86 + (weightTons % 12),
-          rating: t.userId?.averageRating || 4.8,
+          matchScore: bestMatchScore,
+          rating: t.userId?.averageRating || 0,
           discount: t.preBookingDiscount || 0,
+          distanceKm,
+          alreadyBooked: bookedTripIds.has(String(t._id)),
         };
       })
     );
@@ -325,6 +380,64 @@ const getAvailableLoads = async (req, res) => {
   }
 };
 
+// @desc    Submit a booking quote request for an available return load
+// @route   POST /api/trips/:id/book-load
+// @access  Private
+const bookLoad = async (req, res) => {
+  try {
+    const { offeredRate, message } = req.body;
+    const trip = await Trip.findById(req.params.id).populate('userId', 'name');
+
+    if (!trip || trip.status !== 'active') {
+      return res.status(404).json({ message: 'Load trip not found or no longer active' });
+    }
+
+    const truckOwnerId = trip.userId?._id || trip.userId;
+    if (String(truckOwnerId) === String(req.user._id)) {
+      return res.status(400).json({ message: 'You cannot book your own posted load' });
+    }
+
+    const numericRate = Number(offeredRate);
+    if (!numericRate || numericRate <= 0) {
+      return res.status(400).json({ message: 'Please provide a valid positive freight quote' });
+    }
+
+    const existingBooking = await LoadBooking.findOne({
+      tripId: trip._id,
+      requesterId: req.user._id,
+      status: 'pending',
+    });
+
+    if (existingBooking) {
+      return res.status(400).json({ message: 'You have already sent a pending booking quote for this load' });
+    }
+
+    const booking = await LoadBooking.create({
+      tripId: trip._id,
+      truckOwnerId,
+      requesterId: req.user._id,
+      offeredRate: numericRate,
+      message: message ? String(message).trim() : '',
+    });
+
+    await Notification.create({
+      userId: truckOwnerId,
+      type: 'load_booking_request',
+      message: `${req.user.name} sent a ₹${numericRate.toLocaleString('en-IN')} booking quote for ${trip.toCity} ➔ ${trip.fromCity}`,
+      relatedId: booking._id,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Booking quote saved and truck owner notified!',
+      booking,
+    });
+  } catch (error) {
+    console.error('Book load error:', error);
+    res.status(500).json({ message: 'Server error submitting booking request: ' + error.message });
+  }
+};
+
 module.exports = {
   createTrip,
   getMyTrips,
@@ -334,4 +447,5 @@ module.exports = {
   updateTripLocation,
   getTripLocation,
   getAvailableLoads,
+  bookLoad,
 };

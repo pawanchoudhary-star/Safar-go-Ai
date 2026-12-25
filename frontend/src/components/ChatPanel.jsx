@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   X,
   Send,
@@ -32,6 +33,8 @@ const ChatPanel = ({ match, isOpen, onClose, onMatchUpdated }) => {
   const [confirmSuccess, setConfirmSuccess] = useState('');
 
   const messagesEndRef = useRef(null);
+
+  useLockBodyScroll(isOpen && !!match);
 
   useEffect(() => {
     if (isOpen && match?.matchId) {

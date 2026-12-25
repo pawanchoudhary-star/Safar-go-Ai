@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { SafarGoIcon } from '../assets/SafarGoLogo';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   LogOut,
   User,
@@ -47,6 +48,8 @@ const Navbar = ({ onPostTripClick }) => {
   const dropdownRef = useRef(null);
   const notifRef = useRef(null);
   const commandInputRef = useRef(null);
+
+  useLockBodyScroll(commandOpen || mobileMenuOpen);
 
   useEffect(() => {
     setIsProfileComplete(user?.profileCompleted || false);

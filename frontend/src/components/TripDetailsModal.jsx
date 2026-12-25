@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import {
   X,
   Truck,
@@ -8,6 +9,8 @@ import {
 } from 'lucide-react';
 
 const TripDetailsModal = ({ trip, isOpen, onClose }) => {
+  useLockBodyScroll(isOpen && !!trip);
+
   if (!isOpen || !trip) return null;
 
   const formatDate = (dateStr) => {

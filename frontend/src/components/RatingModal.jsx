@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { X, Star, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const RatingModal = ({ match, isOpen, onClose, onRatingSubmitted }) => {
@@ -9,6 +10,8 @@ const RatingModal = ({ match, isOpen, onClose, onRatingSubmitted }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  useLockBodyScroll(isOpen && !!match);
 
   if (!isOpen || !match) return null;
 

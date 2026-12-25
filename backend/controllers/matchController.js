@@ -128,9 +128,17 @@ const rejectMatch = async (req, res) => {
   try {
     const matchId = req.params.id;
 
-    const match = await Match.findById(matchId);
+    const match = await Match.findById(matchId).populate('trip1Id trip2Id');
     if (!match) {
       return res.status(404).json({ message: 'Match not found' });
+    }
+
+    const userIdStr = String(req.user._id);
+    const trip1Owner = String(match.trip1Id?.userId || '');
+    const trip2Owner = String(match.trip2Id?.userId || '');
+
+    if (userIdStr !== trip1Owner && userIdStr !== trip2Owner) {
+      return res.status(403).json({ message: 'Unauthorized to reject this match' });
     }
 
     match.status = 'rejected';

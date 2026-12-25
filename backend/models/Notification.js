@@ -10,7 +10,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['new_match', 'new_message', 'booking_confirmed', 'rating_received'],
+      enum: ['new_match', 'new_message', 'booking_confirmed', 'rating_received', 'load_booking_request'],
       required: true,
     },
     message: {

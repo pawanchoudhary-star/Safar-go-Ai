@@ -46,6 +46,9 @@ const CITY_COORDS = {
   Varanasi: { lat: 25.3176, lng: 82.9739 },
   Ajmer: { lat: 26.4499, lng: 74.6399 },
   Kishangarh: { lat: 26.5744, lng: 74.8690 },
+  Surat: { lat: 21.1702, lng: 72.8311 },
+  Ludhiana: { lat: 30.9010, lng: 75.8573 },
+  Hyderabad: { lat: 17.3850, lng: 78.4867 },
 };
 
 async function seedDatabase() {
@@ -188,6 +191,11 @@ async function seedDatabase() {
       // Partial Match Test Trip: Udaipur -> Jaipur
       { ownerIdx: 2, truckIdx: 3, from: 'Udaipur', to: 'Jaipur', stops: [], depDays: 3, returnDays: 5, returnCap: 10, discount: 5 },
 
+      // Sample Marketplace Return Load Corridors (shown in Find Return Loads)
+      { ownerIdx: 5, truckIdx: 6, from: 'Surat', to: 'Mumbai', stops: ['Vapi'], depDays: 2, returnDays: 4, returnCap: 16, discount: 10, notes: 'Textiles & Polymer Granules' },
+      { ownerIdx: 1, truckIdx: 2, from: 'Ludhiana', to: 'Delhi', stops: ['Ambala'], depDays: 3, returnDays: 5, returnCap: 14, discount: 10, notes: 'Auto Components & Hardware' },
+      { ownerIdx: 7, truckIdx: 9, from: 'Bengaluru', to: 'Hyderabad', stops: ['Kurnool'], depDays: 4, returnDays: 6, returnCap: 10, discount: 12, notes: 'Pharmaceutical & Cold-Chain Cargo' },
+
       // Historical Completed Trip for Rating Demo
       { ownerIdx: 0, truckIdx: 0, from: 'Jaipur', to: 'Delhi', stops: ['Gurugram'], depDays: -10, returnDays: -7, returnCap: 12, discount: 10, isPast: true },
       { ownerIdx: 1, truckIdx: 1, from: 'Delhi', to: 'Jaipur', stops: ['Kotputli'], depDays: -9, returnDays: -6, returnCap: 12, discount: 10, isPast: true },
@@ -217,7 +225,7 @@ async function seedDatabase() {
         returnDate: retDate,
         returnCapacity: t.returnCap,
         preBookingDiscount: t.discount,
-        notes: `Regular return load dispatch. Preferred goods: palletized industrial cargo.`,
+        notes: t.notes || 'Regular return load dispatch. Preferred goods: palletized industrial cargo.',
         status: t.isPast ? 'completed' : 'active',
         currentLocation: {
           lat: fromCoord.lat + (toCoord.lat - fromCoord.lat) * 0.3,

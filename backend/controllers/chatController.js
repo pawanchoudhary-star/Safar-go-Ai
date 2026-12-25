@@ -9,6 +9,20 @@ const Notification = require('../models/Notification');
 const getMessages = async (req, res) => {
   try {
     const { matchId } = req.params;
+
+    const match = await Match.findById(matchId).populate('trip1Id trip2Id');
+    if (!match) {
+      return res.status(404).json({ message: 'Match record not found' });
+    }
+
+    const userIdStr = String(req.user._id);
+    const trip1Owner = String(match.trip1Id?.userId || '');
+    const trip2Owner = String(match.trip2Id?.userId || '');
+
+    if (userIdStr !== trip1Owner && userIdStr !== trip2Owner) {
+      return res.status(403).json({ message: 'Unauthorized: you do not participate in this match' });
+    }
+
     const messages = await Message.find({ matchId })
       .populate('senderId', 'name email')
       .sort({ createdAt: 1 });

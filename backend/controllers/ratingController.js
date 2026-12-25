@@ -15,8 +15,25 @@ const submitRating = async (req, res) => {
       return res.status(400).json({ message: 'matchId, toUserId, and 1-5 star rating are required' });
     }
 
+    if (String(fromUserId) === String(toUserId)) {
+      return res.status(400).json({ message: 'Self-rating is not allowed' });
+    }
+
     if (stars < 1 || stars > 5) {
       return res.status(400).json({ message: 'Stars rating must be between 1 and 5' });
+    }
+
+    const match = await Match.findById(matchId).populate('trip1Id trip2Id');
+    if (!match) {
+      return res.status(404).json({ message: 'Match not found' });
+    }
+
+    const trip1Owner = String(match.trip1Id?.userId || '');
+    const trip2Owner = String(match.trip2Id?.userId || '');
+    const participants = [trip1Owner, trip2Owner];
+
+    if (!participants.includes(String(fromUserId)) || !participants.includes(String(toUserId))) {
+      return res.status(403).json({ message: 'Both users must belong to this match to submit a rating' });
     }
 
     // Check duplicate rating
