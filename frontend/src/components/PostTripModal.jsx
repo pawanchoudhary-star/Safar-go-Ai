@@ -40,8 +40,16 @@ const PostTripModal = ({ isOpen, onClose, onTripCreated }) => {
   useEffect(() => {
     if (isOpen) {
       fetchUserTrucks();
+      setFromCity('');
+      setToCity('');
+      setIntermediateStops([]);
+      setStopInput('');
+      setDepartureDate(getLocalTodayStr());
+      setReturnTripAvailable(false);
+      setReturnDate('');
+      setPreBookingDiscount(10);
+      setNotes('');
       setError('');
-      setDepartureDate((prev) => (prev && prev >= getLocalTodayStr() ? prev : getLocalTodayStr()));
     }
   }, [isOpen]);
 

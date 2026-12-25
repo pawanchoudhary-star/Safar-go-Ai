@@ -94,9 +94,9 @@ const createTrip = async (req, res) => {
 
     const populatedTrip = await Trip.findById(trip._id).populate('truckId', 'truckNumber truckType capacity');
 
-    // Trigger AI Matching Engine automatically
+    // Trigger AI Matching Engine automatically with populated truck capacity
     try {
-      await findMatches(trip);
+      await findMatches(populatedTrip);
     } catch (matchErr) {
       console.error('Match engine background error:', matchErr.message);
     }

@@ -1,6 +1,7 @@
 const Match = require('../models/Match');
 const Trip = require('../models/Trip');
 const Company = require('../models/Company');
+const { findMatches, scoreTripPair } = require('../services/matchingService');
 
 // @desc    Get all matches involving any trip of the logged in user
 // @route   GET /api/matches/my-matches
@@ -52,6 +53,18 @@ const getMyMatches = async (req, res) => {
         const isUserTrip1 = String(t1.userId?._id || t1.userId) === String(req.user._id);
         const myTrip = isUserTrip1 ? t1 : t2;
         const matchedTrip = isUserTrip1 ? t2 : t1;
+
+        // Filter out stale/out-of-date-window unconfirmed matches (e.g. months apart or inactive)
+        if (m.status !== 'confirmed') {
+          if (myTrip.status !== 'active' || matchedTrip.status !== 'active') {
+            return null;
+          }
+          const liveScore = scoreTripPair(myTrip, matchedTrip);
+          if (!liveScore || liveScore.matchScore < 50) {
+            await Match.findByIdAndDelete(m._id);
+            return null;
+          }
+        }
 
         // Fetch matched user profile & company details
         const matchedUser = await User.findById(matchedTrip.userId?._id || matchedTrip.userId).select('name phone averageRating totalRatings');
@@ -230,12 +243,33 @@ const confirmBooking = async (req, res) => {
 // @desc    On-demand refresh AI matches for logged in user's active trips
 // @route   POST /api/matches/refresh
 // @access  Private
-const { findMatches } = require('../services/matchingService');
-
 const refreshMatches = async (req, res) => {
   try {
     const userTrips = await Trip.find({ userId: req.user._id, status: 'active' }).populate('truckId');
-    
+    const userTripIds = userTrips.map((t) => t._id);
+
+    // Clean up stale unconfirmed matches whose trips no longer satisfy route/date/capacity rules
+    if (userTripIds.length > 0) {
+      const existingMatches = await Match.find({
+        $or: [{ trip1Id: { $in: userTripIds } }, { trip2Id: { $in: userTripIds } }],
+        status: { $nin: ['confirmed', 'rejected'] },
+      }).populate({
+        path: 'trip1Id trip2Id',
+        populate: { path: 'truckId', select: 'truckNumber truckType capacity' },
+      });
+
+      for (const m of existingMatches) {
+        if (!m.trip1Id || !m.trip2Id || m.trip1Id.status !== 'active' || m.trip2Id.status !== 'active') {
+          await Match.findByIdAndDelete(m._id);
+          continue;
+        }
+        const liveScore = scoreTripPair(m.trip1Id, m.trip2Id);
+        if (!liveScore || liveScore.matchScore < 50) {
+          await Match.findByIdAndDelete(m._id);
+        }
+      }
+    }
+
     let totalGenerated = 0;
     for (const trip of userTrips) {
       const newMatches = await findMatches(trip);

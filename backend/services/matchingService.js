@@ -105,12 +105,20 @@ const scoreTripPair = (tripA, tripB) => {
     );
   }
 
-  // B) DATE PROXIMITY MATCHING (30 Points Max)
+  // B) DATE PROXIMITY MATCHING (30 Points Max — Reject if > 7 days apart)
   const date1 = tripA.returnDate ? new Date(tripA.returnDate) : new Date(tripA.departureDate);
   const date2 = tripB.departureDate ? new Date(tripB.departureDate) : new Date(tripB.createdAt || Date.now());
 
+  if (isNaN(date1.getTime()) || isNaN(date2.getTime())) {
+    return null;
+  }
+
   const diffMs = Math.abs(date1.getTime() - date2.getTime());
   const diffDays = diffMs / (1000 * 60 * 60 * 24);
+
+  if (diffDays > 7) {
+    return null;
+  }
 
   let dateScore = 0;
   if (diffDays <= 0.5) {
@@ -119,12 +127,15 @@ const scoreTripPair = (tripA, tripB) => {
   } else if (diffDays <= 1.5) {
     dateScore = 25;
     reasons.push('High date proximity: Within 1 day of schedule');
-  } else if (diffDays <= 2.5) {
-    dateScore = 15;
-    reasons.push('Good date proximity: Within 2 days of schedule');
-  } else if (diffDays <= 3.5) {
-    dateScore = 5;
-    reasons.push('Fair date proximity: Within 3 days of schedule');
+  } else if (diffDays <= 3.0) {
+    dateScore = 18;
+    reasons.push('Good date proximity: Within 3 days of schedule');
+  } else if (diffDays <= 5.0) {
+    dateScore = 10;
+    reasons.push('Schedule proximity: Within 5 days');
+  } else {
+    dateScore = 4;
+    reasons.push('Schedule proximity: Within 7 days');
   }
 
   // C) CAPACITY COMPATIBILITY MATCHING (20 Points Max)
@@ -132,11 +143,12 @@ const scoreTripPair = (tripA, tripB) => {
   const capB = tripB.returnCapacity || tripB.truckId?.capacity || 10;
   const capRatio = Math.min(capA, capB) / Math.max(capA, capB);
 
-  let capacityScore = 10;
+  let capacityScore = 0;
   if (capRatio >= 0.7) {
     capacityScore = 20;
     reasons.push(`Optimal capacity match (${capA} Tons vs ${capB} Tons)`);
-  } else {
+  } else if (capRatio >= 0.4) {
+    capacityScore = 10;
     reasons.push(`Acceptable capacity fit (${capA} Tons vs ${capB} Tons)`);
   }
 
@@ -156,25 +168,32 @@ const findMatches = async (newTrip) => {
   try {
     console.log(`[AI Matching Engine] Executing match check for Trip ${newTrip._id}...`);
 
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
     const candidates = await Trip.find({
       userId: { $ne: newTrip.userId },
       status: 'active',
+      departureDate: { $gte: todayStart },
     }).populate('truckId');
 
     const generatedMatches = [];
 
     for (const otherTrip of candidates) {
-      const scored = scoreTripPair(newTrip, otherTrip);
-      if (!scored || scored.matchScore < 40) {
-        continue;
-      }
-
       const [t1, t2] =
         String(newTrip._id) < String(otherTrip._id)
           ? [newTrip._id, otherTrip._id]
           : [otherTrip._id, newTrip._id];
 
       const existingMatch = await Match.findOne({ trip1Id: t1, trip2Id: t2 });
+      const scored = scoreTripPair(newTrip, otherTrip);
+
+      if (!scored || scored.matchScore < 50) {
+        if (existingMatch && existingMatch.status !== 'confirmed') {
+          await existingMatch.deleteOne();
+        }
+        continue;
+      }
 
       if (existingMatch) {
         existingMatch.matchScore = scored.matchScore;
@@ -226,4 +245,5 @@ const findMatches = async (newTrip) => {
 module.exports = {
   findMatches,
   scoreTripPair,
-};
+}
+;
