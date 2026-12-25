@@ -159,7 +159,13 @@ const Navbar = ({ onPostTripClick }) => {
       console.error('Mark read error:', err);
     } finally {
       setNotificationsOpen(false);
-      navigate('/dashboard/matches');
+      if (notif.type === 'load_booking_request') {
+        navigate('/dashboard/trips');
+      } else if (notif.type === 'load_booking_status') {
+        navigate('/dashboard/loads');
+      } else {
+        navigate('/dashboard/matches');
+      }
     }
   };
 

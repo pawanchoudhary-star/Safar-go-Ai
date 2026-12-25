@@ -17,11 +17,16 @@ import {
   ArrowRight,
   Radio,
   Check,
+  Inbox,
+  Phone,
 } from 'lucide-react';
 
 const MyTrips = () => {
   const [trips, setTrips] = useState([]);
+  const [bookingRequests, setBookingRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [respondingId, setRespondingId] = useState(null);
   const [filter, setFilter] = useState('all');
 
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
@@ -32,6 +37,7 @@ const MyTrips = () => {
 
   useEffect(() => {
     fetchMyTrips();
+    fetchBookingRequests();
   }, []);
 
   const fetchMyTrips = async () => {
@@ -45,6 +51,37 @@ const MyTrips = () => {
       console.error('Fetch my trips error:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchBookingRequests = async () => {
+    setLoadingRequests(true);
+    try {
+      const res = await axios.get('/api/trips/booking-requests');
+      if (res.data.success) {
+        setBookingRequests(res.data.requests || []);
+      }
+    } catch (err) {
+      console.error('Fetch booking requests error:', err);
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
+
+  const handleRespondBooking = async (bookingId, action) => {
+    setRespondingId(bookingId);
+    try {
+      const res = await axios.patch(`/api/trips/booking-requests/${bookingId}/respond`, { action });
+      if (res.data.success) {
+        setBookingRequests((prev) =>
+          prev.map((r) => (r._id === bookingId ? { ...r, status: res.data.booking.status } : r))
+        );
+        showToast(res.data.message);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update booking request');
+    } finally {
+      setRespondingId(null);
     }
   };
 
@@ -152,6 +189,116 @@ const MyTrips = () => {
 
           {/* Driver Location Sharing Widget */}
           {activeTripForGps && <DriverLocationShare tripId={activeTripForGps} />}
+
+          {/* Booking Requests Section (Truck Owner Accept / Reject) */}
+          <div className="sg-card p-5 sm:p-6 space-y-4">
+            <div className="sg-glass-subhead flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Inbox className="w-4 h-4 text-amber-400" />
+                <div>
+                  <h2 className="text-sm font-bold text-white">
+                    Booking Requests ({bookingRequests.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Incoming load quotes from shippers & fleet partners for your return routes.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {loadingRequests ? (
+              <div className="py-4 flex items-center text-xs text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin text-amber-400 mr-2" />
+                Loading booking requests...
+              </div>
+            ) : bookingRequests.length === 0 ? (
+              <div className="sg-card-inset p-4 text-xs text-slate-400">
+                No incoming booking requests yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {bookingRequests.map((req) => {
+                  const statusTone =
+                    req.status === 'accepted'
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : req.status === 'rejected'
+                      ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                      : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+
+                  return (
+                    <div
+                      key={req._id}
+                      className="sg-card-inset p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
+                          <span className="text-amber-400">
+                            {req.tripId?.toCity || 'Origin'}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+                          <span className="text-white">
+                            {req.tripId?.fromCity || 'Destination'}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${statusTone}`}
+                          >
+                            {req.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                          <span>
+                            Requester:{' '}
+                            <strong className="text-slate-200">
+                              {req.requesterId?.name || 'Partner'}
+                            </strong>
+                          </span>
+                          {req.requesterId?.phone && (
+                            <span className="inline-flex items-center gap-1 text-slate-400">
+                              <Phone className="w-3 h-3" />
+                              {req.requesterId.phone}
+                            </span>
+                          )}
+                          <span>•</span>
+                          <span>
+                            Quote:{' '}
+                            <strong className="text-emerald-400">
+                              ₹{Number(req.offeredRate || 0).toLocaleString('en-IN')}
+                            </strong>
+                          </span>
+                        </p>
+                      </div>
+
+                      {req.status === 'pending' && (
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          <button
+                            onClick={() => handleRespondBooking(req._id, 'accept')}
+                            disabled={respondingId === req._id}
+                            className="sg-btn-emerald px-3.5 py-1.5 flex items-center gap-1.5"
+                          >
+                            {respondingId === req._id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            <span>Accept</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleRespondBooking(req._id, 'reject')}
+                            disabled={respondingId === req._id}
+                            className="px-3.5 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Filter Tabs */}
           <div className="flex items-center flex-wrap gap-2">

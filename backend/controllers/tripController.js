@@ -315,10 +315,18 @@ const getAvailableLoads = async (req, res) => {
       }).populate('truckId'),
       LoadBooking.find({
         requesterId: req.user._id,
-      }).select('tripId status'),
+      })
+        .sort({ createdAt: -1 })
+        .select('tripId status offeredRate'),
     ]);
 
-    const bookedTripIds = new Set(myBookings.map((b) => String(b.tripId)));
+    const bookingByTripId = new Map();
+    for (const b of myBookings) {
+      const key = String(b.tripId);
+      if (!bookingByTripId.has(key)) {
+        bookingByTripId.set(key, b);
+      }
+    }
 
     const loads = await Promise.all(
       activeTrips.map(async (t) => {
@@ -326,6 +334,7 @@ const getAvailableLoads = async (req, res) => {
         const weightTons = t.returnCapacity || t.truckId?.capacity || 12;
         const estRate = Math.round(weightTons * 1450 + 2500);
         const distanceKm = calcDistanceKm(t.toLocation, t.fromLocation);
+        const existingBooking = bookingByTripId.get(String(t._id));
 
         // Compute real matchScore using matchingService.scoreTripPair
         const returnLegCandidate = {
@@ -364,7 +373,9 @@ const getAvailableLoads = async (req, res) => {
           rating: t.userId?.averageRating || 0,
           discount: t.preBookingDiscount || 0,
           distanceKm,
-          alreadyBooked: bookedTripIds.has(String(t._id)),
+          alreadyBooked: !!existingBooking && existingBooking.status !== 'rejected',
+          bookingStatus: existingBooking?.status || null,
+          myOfferedRate: existingBooking?.offeredRate || null,
         };
       })
     );
@@ -405,11 +416,16 @@ const bookLoad = async (req, res) => {
     const existingBooking = await LoadBooking.findOne({
       tripId: trip._id,
       requesterId: req.user._id,
-      status: 'pending',
+      status: { $in: ['pending', 'accepted'] },
     });
 
     if (existingBooking) {
-      return res.status(400).json({ message: 'You have already sent a pending booking quote for this load' });
+      return res.status(400).json({
+        message:
+          existingBooking.status === 'accepted'
+            ? 'Your booking request for this load has already been accepted'
+            : 'You have already sent a pending booking quote for this load',
+      });
     }
 
     const booking = await LoadBooking.create({
@@ -438,6 +454,116 @@ const bookLoad = async (req, res) => {
   }
 };
 
+// @desc    Get incoming load booking requests for the logged-in truck owner
+// @route   GET /api/trips/booking-requests
+// @access  Private
+const getBookingRequests = async (req, res) => {
+  try {
+    const requests = await LoadBooking.find({ truckOwnerId: req.user._id })
+      .populate({
+        path: 'tripId',
+        select: 'fromCity toCity departureDate returnDate returnCapacity truckId status',
+        populate: { path: 'truckId', select: 'truckNumber truckType capacity' },
+      })
+      .populate('requesterId', 'name email phone')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: requests.length,
+      requests,
+    });
+  } catch (error) {
+    console.error('Get booking requests error:', error);
+    res.status(500).json({ message: 'Server error fetching booking requests: ' + error.message });
+  }
+};
+
+// @desc    Get outgoing load booking requests submitted by the logged-in requester
+// @route   GET /api/trips/my-load-bookings
+// @access  Private
+const getMyLoadBookings = async (req, res) => {
+  try {
+    const bookings = await LoadBooking.find({ requesterId: req.user._id })
+      .populate({
+        path: 'tripId',
+        select: 'fromCity toCity departureDate returnDate returnCapacity truckId status',
+        populate: { path: 'truckId', select: 'truckNumber truckType capacity' },
+      })
+      .populate('truckOwnerId', 'name phone')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: bookings.length,
+      bookings,
+    });
+  } catch (error) {
+    console.error('Get my load bookings error:', error);
+    res.status(500).json({ message: 'Server error fetching your load bookings: ' + error.message });
+  }
+};
+
+// @desc    Accept or Reject an incoming load booking request (truck owner only)
+// @route   PATCH /api/trips/booking-requests/:bookingId/respond
+// @access  Private
+const respondToBookingRequest = async (req, res) => {
+  try {
+    const { action, status } = req.body;
+    const rawDecision = String(action || status || '').toLowerCase().trim();
+
+    let nextStatus = null;
+    if (rawDecision === 'accept' || rawDecision === 'accepted') nextStatus = 'accepted';
+    if (rawDecision === 'reject' || rawDecision === 'rejected') nextStatus = 'rejected';
+
+    if (!nextStatus) {
+      return res.status(400).json({ message: 'Action must be "accept" or "reject"' });
+    }
+
+    const booking = await LoadBooking.findById(req.params.bookingId)
+      .populate('tripId', 'fromCity toCity userId')
+      .populate('requesterId', 'name email phone');
+
+    if (!booking) {
+      return res.status(404).json({ message: 'Booking request not found' });
+    }
+
+    const ownerId = String(booking.tripId?.userId || booking.truckOwnerId);
+    if (String(booking.truckOwnerId) !== String(req.user._id) || ownerId !== String(req.user._id)) {
+      return res.status(403).json({
+        message: 'Unauthorized: only the truck owner can accept or reject this booking request',
+      });
+    }
+
+    if (booking.status !== 'pending') {
+      return res.status(400).json({ message: `This booking request has already been ${booking.status}` });
+    }
+
+    booking.status = nextStatus;
+    await booking.save();
+
+    const routeText = booking.tripId
+      ? `${booking.tripId.toCity} ➔ ${booking.tripId.fromCity}`
+      : 'your requested corridor';
+
+    await Notification.create({
+      userId: booking.requesterId?._id || booking.requesterId,
+      type: 'load_booking_status',
+      message: `Your ₹${booking.offeredRate.toLocaleString('en-IN')} quote for ${routeText} was ${nextStatus} by ${req.user.name}.`,
+      relatedId: booking._id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Booking request ${nextStatus}!`,
+      booking,
+    });
+  } catch (error) {
+    console.error('Respond to booking request error:', error);
+    res.status(500).json({ message: 'Server error updating booking request: ' + error.message });
+  }
+};
+
 module.exports = {
   createTrip,
   getMyTrips,
@@ -448,4 +574,7 @@ module.exports = {
   getTripLocation,
   getAvailableLoads,
   bookLoad,
+  getBookingRequests,
+  getMyLoadBookings,
+  respondToBookingRequest,
 };

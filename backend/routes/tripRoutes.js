@@ -10,12 +10,18 @@ const {
   getTripLocation,
   getAvailableLoads,
   bookLoad,
+  getBookingRequests,
+  getMyLoadBookings,
+  respondToBookingRequest,
 } = require('../controllers/tripController');
 const { protect } = require('../middleware/authMiddleware');
 
 router.post('/', protect, createTrip);
 router.get('/my-trips', protect, getMyTrips);
 router.get('/available-loads', protect, getAvailableLoads);
+router.get('/booking-requests', protect, getBookingRequests);
+router.get('/my-load-bookings', protect, getMyLoadBookings);
+router.patch('/booking-requests/:bookingId/respond', protect, respondToBookingRequest);
 router.post('/:id/book-load', protect, bookLoad);
 router.get('/:id', protect, getTripById);
 router.patch('/:id/cancel', protect, cancelTrip);

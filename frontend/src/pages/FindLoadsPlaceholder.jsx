@@ -31,6 +31,7 @@ const FindLoadsPlaceholder = () => {
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [bookedIds, setBookedIds] = useState([]);
+  const [myBookings, setMyBookings] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
   useLockBodyScroll(!!selectedLoad);
@@ -39,9 +40,13 @@ const FindLoadsPlaceholder = () => {
     setLoading(true);
     setFetchError('');
     try {
-      const res = await axios.get('/api/trips/available-loads');
-      if (res.data.success) {
-        const live = (res.data.loads || []).map((l) => ({
+      const [loadsRes, myBookingsRes] = await Promise.all([
+        axios.get('/api/trips/available-loads'),
+        axios.get('/api/trips/my-load-bookings').catch(() => ({ data: { success: false } })),
+      ]);
+
+      if (loadsRes.data.success) {
+        const live = (loadsRes.data.loads || []).map((l) => ({
           ...l,
           pickupDate: l.pickupDate
             ? new Date(l.pickupDate).toLocaleDateString('en-US', {
@@ -56,6 +61,10 @@ const FindLoadsPlaceholder = () => {
         setBookedIds(live.filter((l) => l.alreadyBooked).map((l) => l.id));
       } else {
         setLoads([]);
+      }
+
+      if (myBookingsRes.data?.success) {
+        setMyBookings(myBookingsRes.data.bookings || []);
       }
     } catch (err) {
       setLoads([]);
@@ -92,6 +101,7 @@ const FindLoadsPlaceholder = () => {
       });
       if (res.data.success) {
         setBookedIds((prev) => [...prev, selectedLoad.id]);
+        await fetchLoads();
         showToast(
           `Booking request & quote ₹${Number(bidAmount).toLocaleString('en-IN')} saved and sent to ${selectedLoad.shipperName}!`
         );
@@ -332,11 +342,29 @@ const FindLoadsPlaceholder = () => {
                         )}
                       </div>
 
-                      {isBooked ? (
+                      {load.bookingStatus === 'accepted' ? (
                         <span className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          Quote Sent
+                          Accepted
                         </span>
+                      ) : load.bookingStatus === 'pending' || isBooked ? (
+                        <span className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Pending
+                        </span>
+                      ) : load.bookingStatus === 'rejected' ? (
+                        <div className="flex items-center gap-2">
+                          <span className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 text-xs font-bold">
+                            Rejected
+                          </span>
+                          <button
+                            onClick={() => openLoadModal(load)}
+                            className="sg-btn-amber flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <span>Re-quote</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ) : (
                         <button
                           onClick={() => openLoadModal(load)}
@@ -350,6 +378,60 @@ const FindLoadsPlaceholder = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Requester's Submitted Booking Requests Status Section */}
+          {myBookings.length > 0 && (
+            <div className="sg-card p-5 sm:p-6 space-y-4">
+              <div className="sg-glass-subhead flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-white">
+                    My Booking Requests ({myBookings.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Track Pending, Accepted, or Rejected status for your sent load quotes.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {myBookings.map((b) => {
+                  const badgeCls =
+                    b.status === 'accepted'
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : b.status === 'rejected'
+                      ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                      : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+
+                  return (
+                    <div
+                      key={b._id}
+                      className="sg-card-inset p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                          <span className="text-amber-400">{b.tripId?.toCity || 'Origin'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+                          <span className="text-white">{b.tripId?.fromCity || 'Destination'}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          Owner: <strong className="text-slate-200">{b.truckOwnerId?.name || 'Truck Owner'}</strong> • Quote:{' '}
+                          <strong className="text-emerald-400">
+                            ₹{Number(b.offeredRate || 0).toLocaleString('en-IN')}
+                          </strong>
+                        </p>
+                      </div>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${badgeCls}`}
+                      >
+                        {b.status}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
